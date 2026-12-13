@@ -63,23 +63,90 @@
     track("language/" + next, "Language: " + next);
   });
 
-  // --- Films: load the YouTube player only when clicked ------------------
-  document.querySelectorAll(".frame").forEach(function (b) {
-    b.addEventListener("click", function () {
-      var filmTitle = b.parentNode.querySelector("h3").lastChild.textContent;
-      track("play/" + b.getAttribute("data-yt"), "Play: " + filmTitle);
+  // --- Films: the YouTube player loads only when clicked ------------------
+  // The cover image stays on top until the film is actually playing, and comes
+  // back when it ends, so YouTube's own thumbnail and end screen never show.
+  var ytApi;
+  function loadYT() {
+    if (ytApi) return ytApi;
+    ytApi = new Promise(function (resolve, reject) {
+      if (window.YT && window.YT.Player) return resolve(window.YT);
+      var prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = function () {
+        if (typeof prev === "function") prev();
+        resolve(window.YT);
+      };
+      var t = document.createElement("script");
+      t.src = "https://www.youtube.com/iframe_api";
+      t.onerror = reject;
+      document.head.appendChild(t);
+      setTimeout(reject, 8000);
+    });
+    return ytApi;
+  }
+
+  function startFilm(btn) {
+    var id = btn.getAttribute("data-yt");
+    var label = btn.getAttribute("aria-label") || "Film";
+    var filmTitle = btn.parentNode.querySelector("h3").lastChild.textContent;
+    track("play/" + id, "Play: " + filmTitle);
+
+    var wrap = document.createElement("div");
+    wrap.className = "frame live";
+    var mount = document.createElement("div");
+    wrap.appendChild(mount);
+
+    var cover = document.createElement("button");
+    cover.type = "button";
+    cover.className = "cover busy";
+    cover.setAttribute("aria-label", label);
+    cover.appendChild(btn.querySelector("img").cloneNode());
+    wrap.appendChild(cover);
+    btn.replaceWith(wrap);
+
+    function plainIframe() {
       var f = document.createElement("iframe");
-      f.src = "https://www.youtube-nocookie.com/embed/" + b.getAttribute("data-yt") + "?autoplay=1&rel=0";
+      f.src = "https://www.youtube-nocookie.com/embed/" + id + "?autoplay=1&rel=0&playsinline=1";
       f.allow = "autoplay; fullscreen; picture-in-picture; encrypted-media";
       f.allowFullscreen = true;
       f.referrerPolicy = "strict-origin-when-cross-origin";
-      f.title = b.getAttribute("aria-label") || "Film";
-      var wrap = document.createElement("div");
-      wrap.className = "frame";
-      wrap.style.cursor = "default";
-      wrap.appendChild(f);
-      b.replaceWith(wrap);
-    });
+      f.title = label;
+      wrap.insertBefore(f, cover);
+      cover.classList.add("hide");
+    }
+
+    loadYT().then(function (YT) {
+      var vars = { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3 };
+      if (/^https?:$/.test(location.protocol)) vars.origin = location.origin;
+      var player = new YT.Player(mount, {
+        host: "https://www.youtube-nocookie.com",
+        videoId: id,
+        width: "100%",
+        height: "100%",
+        playerVars: vars,
+        events: {
+          onReady: function (e) { e.target.playVideo(); },
+          onStateChange: function (e) {
+            if (e.data === 1) {                       // playing: reveal the film
+              cover.classList.add("hide");
+              cover.classList.remove("busy");
+            } else if (e.data === 0) {                // ended: cover back, no end screen
+              e.target.stopVideo();
+              cover.classList.remove("hide", "busy");
+            }
+          }
+        }
+      });
+      cover.addEventListener("click", function () {  // replay from the cover
+        cover.classList.add("busy");
+        player.seekTo(0);
+        player.playVideo();
+      });
+    }).catch(plainIframe);
+  }
+
+  document.querySelectorAll("button.frame").forEach(function (b) {
+    b.addEventListener("click", function () { startFilm(b); });
   });
 
   // --- Header name appears once the hero title has scrolled away ----------
