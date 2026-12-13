@@ -126,6 +126,11 @@
         playerVars: vars,
         events: {
           onReady: function (e) { e.target.playVideo(); },
+          onError: function (e) {                     // e.g. embedding switched off on YouTube
+            cover.classList.remove("hide", "busy");
+            cover.setAttribute("data-fallback", "1");
+            e.target.destroy();                       // a click on the cover now opens YouTube
+          },
           onStateChange: function (e) {
             if (e.data === 1) {                       // playing: reveal the film
               cover.classList.add("hide");
@@ -138,6 +143,10 @@
         }
       });
       cover.addEventListener("click", function () {  // replay from the cover
+        if (cover.getAttribute("data-fallback")) {   // embedding not allowed: open on YouTube
+          window.open("https://www.youtube.com/watch?v=" + id, "_blank", "noopener");
+          return;
+        }
         cover.classList.add("busy");
         player.seekTo(0);
         player.playVideo();
